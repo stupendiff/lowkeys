@@ -174,3 +174,11 @@ test('odd settings fall back to the defaults', () => {
   assert.equal(s.bellAt, M.DEFAULTS.bellAt);
   assert.equal(M.create({ margin: 4, bellAt: 6 }).bellAt, 3);
 });
+
+test('the corner hint goes after a few letters or one look at the keys', () => {
+  assert.equal(M.helpGone(0, false), false);
+  assert.equal(M.helpGone(M.HELP_AFTER - 1, false), false);
+  assert.equal(M.helpGone(M.HELP_AFTER, false), true);
+  assert.equal(M.helpGone(0, true), true);
+  assert.equal(M.HELP_AFTER, 12);
+});

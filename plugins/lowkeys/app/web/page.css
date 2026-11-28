@@ -220,4 +220,14 @@ body.quiet #ask-hint, body.peeking #ask-hint { opacity: 0; }
 #note.on { opacity: 0.5; }
 #stats.on { opacity: 0.55; transition-duration: 120ms; }
 
+/* The corner hint: there when the paper opens, gone once you are typing. */
+#help {
+  z-index: 6;
+  position: fixed; top: 5vh; right: 4vw;
+  font-size: 0.5em; letter-spacing: 0.14em; white-space: pre;
+  opacity: 0.35;
+  transition: opacity 900ms ease;
+}
+#help.gone, #keys.on ~ #help { opacity: 0; }
+
 #probe { visibility: hidden; top: -200px; }

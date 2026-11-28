@@ -120,10 +120,16 @@
     return false;
   }
 
+  // The corner hint (hold ⌘/ for keys) stays until the writer has typed this
+  // many characters in a sitting, or has held ⌘/ once.
+  var HELP_AFTER = 12;
+  function helpGone(typed, keysSeen) { return !!keysSeen || typed >= HELP_AFTER; }
+
   var api = {
     DEFAULTS: DEFAULTS, create: create, type: type, strike: strike,
     strikeWord: strikeWord, cleanText: cleanText, fromText: fromText,
-    wordCount: wordCount, goalReached: goalReached
+    wordCount: wordCount, goalReached: goalReached,
+    HELP_AFTER: HELP_AFTER, helpGone: helpGone
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.LowkeysModel = api;

@@ -472,6 +472,29 @@ class Shipped(unittest.TestCase):
         with open(os.path.join(ROOT, "app", "web", "page.html")) as f:
             self.assertIn("⌥⌘F", f.read())
 
+    def test_the_key_sheet_lists_trash_and_the_corner_hint_is_on_the_paper(self):
+        with open(os.path.join(ROOT, "app", "web", "page.html")) as f:
+            html = f.read()
+        self.assertIn("⌘⌫", html)
+        self.assertIn("move to trash, press twice", html)
+        self.assertIn('<div id="help">hold ⌘/ for keys</div>', html)
+        with open(os.path.join(ROOT, "app", "web", "page.js")) as f:
+            self.assertIn("M.helpGone(", f.read())
+
+    def test_pages_go_to_the_trash_and_are_never_deleted(self):
+        with open(os.path.join(ROOT, "app", "Lowkeys.swift")) as f:
+            swift = f.read()
+        self.assertIn("trashItem(at: page.url", swift)
+        self.assertIn("trashItem(at: pdf", swift)
+        self.assertIn("⌘⌫ again moves it to the trash", swift)
+        self.assertIn("moved to trash", swift)
+        self.assertIn("could not move it to the trash", swift)
+        # Outside the self-test, removeItem is only for the app's own files, never a page.
+        app = swift.split("// MARK: - Self-test")[0]
+        for line in app.splitlines():
+            if "removeItem(" in line:
+                self.assertIn("Paths.", line)
+
     def test_every_skill_has_a_name_and_description(self):
         for name in ("setup", "open", "remove", "feedback"):
             with open(os.path.join(ROOT, "skills", name, "SKILL.md")) as f:

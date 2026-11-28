@@ -46,7 +46,8 @@ The app on your Mac is rebuilt at the start of your next Claude Code session (or
 | ⌘S | Save now |
 | ⌘P | Write a PDF beside the text file |
 | ⌘N | Put this page away and start a clean one |
-| ⌘O | Your pages, newest first. ↑ ↓ to choose, or type a few words to find the pages that hold them. Return reads one, Return again carries on writing it, Esc steps back. ⌘P, ⌘C and ⌘N work here too, on the chosen page. |
+| ⌘O | Your pages, newest first. ↑ ↓ to choose, or type a few words to find the pages that hold them. Return reads one, Return again carries on writing it, Esc steps back. ⌘P, ⌘C and ⌘N work here too, on the chosen page, and ⌘⌫ twice moves it to the Trash. |
+| ⌘⌫, twice | On the ⌘O list, or while reading a page: move that page and its PDF to the Trash. The first press asks; any other key changes your mind. Put it back from the Trash if you need it. |
 | ⌘C | Copy the whole page, without the struck letters |
 | ⌫ | Strike the last letter. A space isn't struck: it is taken back and the gap closes. |
 | ⌥⌫ | Strike the last word |
@@ -55,7 +56,7 @@ The app on your Mac is rebuilt at the start of your next Claude Code session (or
 | ⌘D | Light or dark paper. Remembered. |
 | ⌘+ / ⌘− / ⌘0 | Bigger, smaller, usual type. Remembered. |
 | ⌥⌘F | Write a note to the maker (below) |
-| Hold ⌘/ | Show all of these keys on the page |
+| Hold ⌘/ | Show all of these keys on the page. A faint reminder sits in the corner until you've typed a few letters. |
 
 Switching to another app also closes the page (saved). Opening Lowkeys again picks up the page you left, until ⌘N starts a new one. Right-click the **k** for New page, Show writing folder, Sounds and Quit.
 

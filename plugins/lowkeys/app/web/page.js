@@ -23,6 +23,14 @@
   var askEl = document.getElementById('ask');
   var askQ = document.getElementById('ask-q');
   var askHint = document.getElementById('ask-hint');
+  var helpEl = document.getElementById('help');
+
+  // The corner hint (hold ⌘/ for keys) is there when the paper opens and goes
+  // for the rest of the sitting after a few letters or one look at the keys.
+  var help = { typed: 0, keys: false };
+  function helpCheck() {
+    if (M.helpGone(help.typed, help.keys)) helpEl.classList.add('gone');
+  }
 
   // The feedback page: the question is printed, not typed, so it is never in the text.
   function ask(question, hint) {
@@ -307,11 +315,13 @@
       closeShelf();
     },
     type: function (text) {
+      help.typed += Array.from(String(text)).length; helpCheck();
       cursorLine = state.lines.length - 1;
       var returned = apply(M.type(state, text));
       changed(returned, /\s/.test(text));
     },
     ret: function () {
+      help.typed += 1; helpCheck();
       cursorLine = state.lines.length - 1;
       apply(M.type(state, '\n'));
       changed(true, true);
@@ -340,15 +350,16 @@
     },
     text: function () { return M.cleanText(state); },
     // Starts a clean page. Returns the text of the one being put away.
-    fresh: function (newGen) {
+    // stay keeps the shelf up (the page on the paper was just trashed from it).
+    fresh: function (newGen, stay) {
       var old = M.cleanText(state);
       clearTimeout(saveTimer); saveTimer = null;
       if (newGen) gen = newGen;
       start('');
-      closeShelf();
+      if (!stay) closeShelf();
       return old;
     },
-    note: function (msg) {
+    note: function (msg, ms) {
       noteEl.textContent = msg;
       noteEl.classList.add('on');
       shelfEl.classList.add('quiet');     // the hint sits in the same place
@@ -358,12 +369,15 @@
         noteEl.classList.remove('on');
         shelfEl.classList.remove('quiet');
         document.body.classList.remove('quiet');
-      }, 1400);
+      }, ms || 1400);
     },
     // ask(question, hint) shows the feedback page's printed lines; ask(null) takes them away.
     ask: ask,
     theme: function (name) { document.documentElement.dataset.theme = name; },
-    keys: function (on) { keysEl.classList.toggle('on', !!on); },
+    keys: function (on) {
+      keysEl.classList.toggle('on', !!on);
+      if (on) { help.keys = true; helpCheck(); }
+    },
     zoom: function (z) {
       document.documentElement.style.setProperty('--zoom', z);
       rebuild(); placeRows(true); placeRead(true);
@@ -389,6 +403,7 @@
   if (!bridge) {
     window.addEventListener('keydown', function (e) {
       if (e.key === 'Alt') { window.lk.peek(true); return; }
+      if (e.metaKey && e.key === '/') { window.lk.keys(true); return; }
       if (e.metaKey || e.ctrlKey) return;
       e.preventDefault();
       if (e.key === 'Enter') window.lk.ret();
@@ -396,7 +411,10 @@
       else if (e.key === 'Tab') window.lk.type('    ');
       else if (e.key.length === 1 || Array.from(e.key).length === 1) window.lk.type(e.key);
     });
-    window.addEventListener('keyup', function (e) { if (e.key === 'Alt') window.lk.peek(false); });
+    window.addEventListener('keyup', function (e) {
+      if (e.key === 'Alt') window.lk.peek(false);
+      if (e.key === '/' || e.key === 'Meta') window.lk.keys(false);
+    });
   }
 
   if (boot.ask) ask(boot.ask.question, boot.ask.hint);

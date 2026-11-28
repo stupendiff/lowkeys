@@ -303,6 +303,7 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
     var shelfQuery = ""
     var shelfAt = 0
     var shelfText = ""              // the page being read
+    var trashArmed: (url: URL, at: Date)?   // ⌘⌫ once; a second ⌘⌫ soon after trashes it
     var keysShown = false
     var board = NSPasteboard.general
 
@@ -586,6 +587,8 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
         stopPeek()
         if closing { return }       // saving, or sending feedback, on the way out
         let mods = ev.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let trashKey = mods.contains(.command) && Int(ev.keyCode) == kVK_Delete
+        if !trashKey { trashArmed = nil }      // any other key and the ⌘⌫ is forgotten
         if mods.contains(.command) {
             let k = (ev.charactersIgnoringModifiers ?? "").lowercased()
             if k != "/" && k != "?" { showKeys(false) }
@@ -602,6 +605,7 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
                 default: break
                 }
             }
+            if trashKey { if mode != .writing { trashChosen() }; return }
             switch k {
             case "q", "w": closePage(nil, send: true)
             case "o": if mode == .writing { openShelf() } else { closeShelf() }
@@ -942,7 +946,7 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
 
     func chosen() -> Shelved? { shelf.indices.contains(shelfAt) ? shelf[shelfAt] : nil }
 
-    func forgetShelf() { shelfAll = []; shelf = []; shelfQuery = "" }
+    func forgetShelf() { shelfAll = []; shelf = []; shelfQuery = ""; trashArmed = nil }
 
     func openShelf() {
         // Save first, so the page on the paper is in the list as it stands.
@@ -969,13 +973,70 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
         call("lk.shelf(\(json), \(shelfAt), \(js(shelfQuery)))")
     }
 
+    /// The pages that hold every word typed on the shelf.
+    func matching() -> [Shelved] {
+        let terms = shelfQuery.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        return terms.isEmpty ? shelfAll : shelfAll.filter { p in terms.allSatisfy { p.lower.contains($0) } }
+    }
+
     /// Typing on the shelf keeps only the pages that hold every word typed.
     func refilter() {
         let was = chosen()?.url
-        let terms = shelfQuery.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        shelf = terms.isEmpty ? shelfAll : shelfAll.filter { p in terms.allSatisfy { p.lower.contains($0) } }
+        shelf = matching()
         shelfAt = shelf.firstIndex(where: { $0.url == was }) ?? 0
         drawShelf()
+    }
+
+    /// ⌘⌫ on the shelf, or while reading a page: the first press asks, a second
+    /// one within three seconds on the same page moves it to the Trash.
+    func trashChosen() {
+        guard let page = chosen() else { return }
+        if let armed = trashArmed, armed.url == page.url, Date().timeIntervalSince(armed.at) < 3 {
+            trashArmed = nil
+            trash(page)
+        } else {
+            trashArmed = (page.url, Date())
+            call("lk.note(\(js("⌘⌫ again moves it to the trash")), 3000)")
+        }
+    }
+
+    /// Into the Trash with its PDF, never deleted outright, so it can be put back.
+    func trash(_ page: Shelved) {
+        let fm = FileManager.default
+        do {
+            try fm.trashItem(at: page.url, resultingItemURL: nil)
+        } catch {
+            note("trash failed: \(error.localizedDescription)")
+            call("lk.note('could not move it to the trash')")
+            return
+        }
+        let pdf = page.url.deletingPathExtension().appendingPathExtension("pdf")
+        if fm.fileExists(atPath: pdf.path) {
+            do { try fm.trashItem(at: pdf, resultingItemURL: nil) }
+            catch { note("trash failed for the pdf: \(error.localizedDescription)") }
+        }
+        sounds.play("strike")
+        // The page on the paper is gone: clean paper underneath, as ⌘N gives,
+        // so nothing saves it back.
+        if page.url.standardizedFileURL.path == pagePath?.standardizedFileURL.path {
+            gen += 1
+            pagePath = nil
+            written = nil
+            lastText = ""
+            setOpenPage(nil)
+            call("lk.fresh(\(gen), true)")
+        }
+        let at = shelfAt
+        shelfAll = pages()
+        if shelfAll.isEmpty {
+            closeShelf()
+        } else {
+            shelf = matching()
+            shelfAt = max(0, min(shelf.count - 1, at))
+            mode = .list
+            drawShelf()
+        }
+        call("lk.note('moved to trash')")
     }
 
     func closeShelf() {

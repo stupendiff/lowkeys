@@ -103,9 +103,11 @@ Ask once, plainly, and take no for an answer. Off unless they say yes.
 | ⌘S | Save now (it also saves by itself as you type) |
 | ⌘P | Write a PDF beside the text file, in an ordinary reading font |
 | ⌘N | Put this page away and start a clean one |
+| ⌘O | Your pages. ⌘⌫ twice moves the chosen one to the Trash. |
 | ⌫ | Strike the last letter. ⌥⌫ strikes the last word. |
 | Hold ⌥ | Show the word count and minutes until you let go |
 | ⌥⌘F | Write a note to the maker. Esc sends it; ⌘N skips. |
+| Hold ⌘/ | Show every key |
 
 Reopening Lowkeys picks up the page that was open, until ⌘N starts a new one. Right-click the **k** for New page, Show writing folder, Sounds and Quit.
 
