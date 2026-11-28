@@ -8,7 +8,7 @@ A typewriter writing mode for your Mac. It sits in the menu bar as a small **k**
 - **Nothing to lose.** The page is saved as you type, as a plain `.md` file. ⌘P writes a PDF beside it in an ordinary reading font.
 - **Sounds.** A real typewriter: a 1940 Erika 5, one strike per key, a duller thud for space, the bell, the carriage coming back.
 
-It is a Claude Code plugin: Claude builds the app on your Mac and sets it up.
+It is a Claude Code plugin: Claude builds the app on your Mac and sets it up. Your writing never leaves your Mac; see [What leaves your Mac](#what-leaves-your-mac) for the little that can.
 
 ## Install
 
@@ -17,12 +17,13 @@ It is a Claude Code plugin: Claude builds the app on your Mac and sets it up.
 /plugin install lowkeys@lowkeys
 ```
 
-Then run `/lowkeys:setup`. It asks where to save your writing, which hotkey you want, and whether you want a goal for each sitting, then builds the app (about ten seconds, no internet needed).
+Then run `/lowkeys:setup`. It asks where to save your writing, which hotkey you want, whether you want a goal for each sitting, and whether to send the maker an anonymous count when you install or update. Then it builds the app (about ten seconds, no internet needed).
 
 | Command | What it does | Or just say |
 |---|---|---|
 | `/lowkeys:setup` | Install, or change the folder, hotkey, goal, sounds, font | "set up lowkeys", "change the lowkeys hotkey" |
 | `/lowkeys:open` | Open the page now | "open the typewriter" |
+| `/lowkeys:feedback` | Send a note to the maker | "tell the lowkeys maker…" |
 | `/lowkeys:remove` | Remove the app and its login item | "uninstall lowkeys" |
 
 ## Keys
@@ -42,6 +43,7 @@ Then run `/lowkeys:setup`. It asks where to save your writing, which hotkey you 
 | ⌘M | Sounds on or off |
 | ⌘D | Light or dark paper. Remembered. |
 | ⌘+ / ⌘− / ⌘0 | Bigger, smaller, usual type. Remembered. |
+| ⌥⌘F | Write a note to the maker (below) |
 | Hold ⌘/ | Show all of these keys on the page |
 
 Switching to another app also closes the page (saved). Opening Lowkeys again picks up the page you left, until ⌘N starts a new one. Right-click the **k** for New page, Show writing folder, Sounds and Quit.
@@ -49,6 +51,16 @@ Switching to another app also closes the page (saved). Opening Lowkeys again pic
 ## A goal for each sitting
 
 Optional: a number of words or minutes, set in `/lowkeys:setup`. Nothing is shown while you write. When you get there, two bells ring, once.
+
+## Feedback
+
+Three ways to tell the maker something:
+
+- **⌥⌘F** on the paper opens a feedback page. A question is printed at the top; you type the answer like any page. **Esc** (or ⌘Q, ⌘W) sends it and closes. **⌘N** skips it and gives you a clean page. An empty page just closes. What you type is kept as a draft in `~/Library/Application Support/lowkeys/`, not with your writing, until it is sent; if it can't be sent, it is still there next time you press ⌥⌘F.
+- **`/lowkeys:feedback`** in Claude Code sends a note from there.
+- **Once, after your second page,** Lowkeys opens on the feedback page by itself. It never asks again. ⌘N skips it.
+
+A note sends what you typed (up to 2000 characters), the Lowkeys version and the macOS version. Nothing else.
 
 ## Requirements
 
@@ -62,10 +74,11 @@ Optional: a number of words or minutes, set in `/lowkeys:setup`. Nothing is show
 |---|---|---|
 | Your writing (`.md` and `.pdf`) | `~/Documents/Lowkeys/` | `/lowkeys:setup`, or `--save-dir` |
 | The app, `config.json`, `state.json` | `~/Library/Application Support/lowkeys/` | |
+| A feedback note not sent yet | `~/Library/Application Support/lowkeys/feedback-draft.md` | |
 | Start at login | `~/Library/LaunchAgents/com.stupendiff.lowkeys.plist` | `--login off` |
 | Logs | `~/Library/Logs/lowkeys/` | |
 
-Nothing leaves your Mac. To remove it by hand: `python3 plugins/lowkeys/scripts/lowkeys.py uninstall --all`. Your writing is never deleted.
+To remove it by hand: `python3 plugins/lowkeys/scripts/lowkeys.py uninstall --all`. Your writing is never deleted.
 
 `config.json` can be edited by hand:
 
@@ -79,7 +92,8 @@ Nothing leaves your Mac. To remove it by hand: `python3 plugins/lowkeys/scripts/
   "sounds_dir": null,
   "font": null,
   "margin": 62,
-  "login": true
+  "login": true,
+  "share": false
 }
 ```
 
@@ -87,6 +101,24 @@ Nothing leaves your Mac. To remove it by hand: `python3 plugins/lowkeys/scripts/
 - `font` is any font installed on your Mac; `null` is the bundled Courier Prime.
 - `margin` is how many columns a line runs before the carriage returns by itself.
 - `sounds_dir` is a folder of your own recordings (below).
+- `share` is whether the anonymous counts (below) are sent. With it on, `install_id` sits beside it.
+
+## What leaves your Mac
+
+Your writing never does. Only two things ever do, and each only when you choose:
+
+- **A note you send** (⌥⌘F then Esc, or `/lowkeys:feedback`): the note, the Lowkeys version, the macOS version.
+- **Anonymous counts**, only if you said yes at setup (`"share": true`). One count when Lowkeys is installed and one each time it updates; nothing while you write. Each holds exactly:
+  - `event`: install or update
+  - `version`: the Lowkeys version
+  - `install_id`: a random id made on your Mac when you said yes
+  - `os`: the macOS version
+  - `timezone`: like `Asia/Kolkata`
+  - `country`: the region your Mac is set to, like `IN`
+
+  Never your words, file names, page counts, user name or computer name. Both go to the maker's Google Sheet, which never sees your IP address. A count that can't be sent is dropped (it is noted in `~/Library/Logs/lowkeys/share.log`).
+
+To stop the counts: `/lowkeys:setup` and say so, or `python3 plugins/lowkeys/scripts/lowkeys.py install --share off`, or set `"share": false` in `config.json`. Turning it off also forgets the id.
 
 ## Your own sounds
 
@@ -107,9 +139,10 @@ plugins/lowkeys/
   app/build.sh            swiftc → Lowkeys.app, ad-hoc signed
   app/web/model.js        the text model: lines, margin, strikes, clean text
   app/web/page.*          the paper; draws what the model says
-  scripts/lowkeys.py      check | install | run | sync | uninstall
+  scripts/lowkeys.py      check | install | run | sync | feedback | uninstall
   tools/cut_sounds.py     cuts the recorded sounds into app/sounds/
   tools/make_sounds.py    synthesizes the bell and goal chime
+feedback/Code.gs          the maker's Apps Script: feedback and adoption rows in one Sheet
 ```
 
 ```bash
@@ -118,7 +151,7 @@ python3 -m unittest discover plugins/lowkeys/tests
 ```
 
 - Open `plugins/lowkeys/app/web/page.html` in a browser to tune the look and motion. It reads the keyboard itself there, silently, and saves nothing.
-- `app/build.sh /tmp/lk 0.0.0` builds a copy without installing it. `Lowkeys --selftest <folder>` on that copy types a few lines by itself, saves, prints, closes and reopens, then writes `report.json` and three screenshots to the folder. Point `LOWKEYS_HOME` at a scratch folder first so it uses its own config.
+- `app/build.sh /tmp/lk 0.0.0` builds a copy without installing it. `Lowkeys --selftest <folder>` on that copy types a few lines by itself, saves, prints, closes and reopens, then writes `report.json` and three screenshots to the folder. Point `LOWKEYS_HOME` at a scratch folder first so it uses its own config, and set `LOWKEYS_FEEDBACK_URL=` (empty) so nothing is sent.
 
 ## Credits
 

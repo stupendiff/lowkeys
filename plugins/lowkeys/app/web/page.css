@@ -106,6 +106,26 @@ body {
   opacity: 0.22;
 }
 
+/* The feedback page (⌥⌘F): a printed question at the top, which is not part of
+   the answer, and a hint at the bottom. The answer is typed on the paper as usual. */
+#ask { display: none; }
+#ask.on { display: block; }
+#ask-q {
+  position: fixed; left: 0; right: 0; top: 14vh;
+  margin: 0 auto; width: min(86vw, 64ch);
+  text-align: center;
+  font-size: 0.62em; letter-spacing: 0.04em;
+  opacity: 0.55;
+}
+#ask-hint {
+  position: fixed; left: 0; right: 0; bottom: 7vh;
+  text-align: center;
+  font-size: 0.5em; letter-spacing: 0.14em; white-space: pre;
+  opacity: 0.4;
+  transition: opacity 260ms ease;
+}
+body.quiet #ask-hint, body.peeking #ask-hint { opacity: 0; }
+
 /* The shelf (⌘O): every page you've written, then one of them to read.
    It lies over the paper; the page being typed is untouched underneath. */
 #shelf {

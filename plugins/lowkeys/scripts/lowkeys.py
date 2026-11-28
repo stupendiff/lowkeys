@@ -6,15 +6,23 @@
                        [--goal-words N | --goal-minutes N | --goal off]
                        [--sounds on|off] [--volume 0..1] [--sounds-dir DIR|none]
                        [--font NAME|none] [--margin N] [--login on|off]
-                       [--rebuild] [--dry-run]
+                       [--share on|off] [--rebuild] [--dry-run]
     lowkeys.py run
     lowkeys.py sync [--quiet]
+    lowkeys.py feedback "a note to the maker"
     lowkeys.py uninstall [--all]
 
 Stdlib only. install copies the app's source out of the plugin (the plugin
 cache path changes with every version), builds it there with swiftc, and
 starts it. A re-run changes only what it is told: `install --hotkey off`
 touches nothing else.
+
+What leaves the Mac, and only then:
+    feedback          the note you typed, the version and the macOS version, when
+                      you run `feedback` (or press Esc on the feedback page)
+    adoption counts   on install and update, only with "share": true in config.json
+                      (asked once at setup, off unless you said yes): an event,
+                      a random install id, the version, macOS, timezone, country.
 
 Where things go:
     your writing      ~/Documents/Lowkeys/                  (--save-dir)
@@ -23,8 +31,8 @@ Where things go:
     logs              ~/Library/Logs/lowkeys/
 
 For tests: LOWKEYS_HOME, LOWKEYS_PLIST and LOWKEYS_LOGS move everything it
-writes, and LOWKEYS_NO_SYSTEM=1 stops it compiling, calling launchctl or
-starting anything.
+writes, LOWKEYS_NO_SYSTEM=1 stops it compiling, calling launchctl or
+starting anything, and LOWKEYS_FEEDBACK_URL= (empty) stops it sending anything.
 """
 import argparse
 import json
@@ -34,6 +42,8 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
+import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC_APP = os.path.normpath(os.path.join(HERE, "..", "app"))
@@ -52,6 +62,13 @@ CONFIG = os.path.join(HOME, "config.json")
 VERSION = os.path.join(HOME, "VERSION")
 LOCK = os.path.join(HOME, "writing.lock")           # present while the page is open
 
+# The maker's Apps Script web app (feedback/Code.gs), shared with todo-buddy. Empty: send nothing.
+MAKER_URL = ("https://script.google.com/macros/s/"
+             "AKfycbxoyl0kxwVGY7oCwNhBZ68d-OnS2MA-RgYb0iL2nKuqBdvZyJFDAvFiiLfPEAB-R6x8Xw/exec")
+FEEDBACK_URL = os.environ.get("LOWKEYS_FEEDBACK_URL", MAKER_URL)
+FEEDBACK_MAX = 2000
+PING_TIMEOUT = 5
+
 DEFAULTS = {
     "save_dir": "~/Documents/Lowkeys",
     "hotkey": "ctrl+opt+l",
@@ -62,6 +79,7 @@ DEFAULTS = {
     "font": None,            # any installed font; None is the bundled Courier Prime
     "margin": 62,            # columns before the carriage returns by itself
     "login": True,
+    "share": False,          # anonymous install/update counts to the maker; asked once at setup
 }
 
 MODIFIERS = {"ctrl": "ctrl", "control": "ctrl", "opt": "opt", "option": "opt", "alt": "opt",
@@ -198,7 +216,114 @@ def merge_config(old, args):
         cfg["margin"] = args.margin
     if args.login is not None:
         cfg["login"] = args.login == "on"
+    if getattr(args, "share", None) is not None:
+        cfg["share"] = args.share == "on"
+        if cfg["share"]:
+            # Made the first time sharing is turned on, never before.
+            cfg["install_id"] = cfg.get("install_id") or str(uuid.uuid4())
+        else:
+            cfg.pop("install_id", None)
     return cfg
+
+
+# ---- what leaves the Mac --------------------------------------------------
+
+def _log(line):
+    try:
+        os.makedirs(LOGS, exist_ok=True)
+        with open(os.path.join(LOGS, "share.log"), "a") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), line))
+    except OSError:
+        pass
+
+
+def _post(payload, timeout):
+    """POSTs JSON to the maker's web app and returns its JSON answer.
+    Apps Script answers a POST with a redirect to the result, which urllib follows."""
+    req = urllib.request.Request(FEEDBACK_URL, data=json.dumps(payload).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8") or "{}")
+
+
+def macos_version():
+    return platform.mac_ver()[0] or platform.system()
+
+
+def timezone_name():
+    """Like Asia/Kolkata, read from where /etc/localtime points. Empty if it can't tell."""
+    try:
+        target = os.readlink("/etc/localtime")
+    except OSError:
+        return ""
+    return target.split("zoneinfo/", 1)[1] if "zoneinfo/" in target else ""
+
+
+def country_code(locale=None):
+    """The region of the Mac's locale: en_IN gives IN, en_US@rg=gbzzzz gives GB."""
+    if locale is None:
+        try:
+            locale = subprocess.run(["defaults", "read", "-g", "AppleLocale"], capture_output=True,
+                                    text=True, timeout=2).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    locale = str(locale or "")
+    if "rg=" in locale:
+        rg = locale.split("rg=", 1)[1][:2]
+        if rg.isalpha():
+            return rg.upper()
+    region = locale.split("@", 1)[0].split("_")[-1] if "_" in locale else ""
+    return region.upper() if len(region) == 2 and region.isalpha() else ""
+
+
+def adoption_payload(event, cfg, version):
+    """Everything an adoption ping holds. Nothing else is ever added."""
+    return {
+        "kind": "adoption",
+        "plugin": "lowkeys",
+        "event": event,
+        "install_id": cfg.get("install_id") or "",
+        "version": version,
+        "os": macos_version(),
+        "timezone": timezone_name(),
+        "country": country_code(),
+    }
+
+
+def send_adoption(event, cfg, version):
+    """One anonymous count, only when sharing is on. Never raises and never waits long:
+    a failure goes to the log and nowhere else. Returns True if it went through."""
+    if not cfg.get("share") or not cfg.get("install_id") or not FEEDBACK_URL:
+        return False
+    try:
+        reply = _post(adoption_payload(event, cfg, version), PING_TIMEOUT)
+        ok = bool(reply.get("ok"))
+        _log("%s %s %s" % (event, version, "sent" if ok else "refused: %s" % reply.get("error")))
+        return ok
+    except Exception as e:      # offline, slow, a bad answer: none of it matters here
+        _log("%s %s not sent: %r" % (event, version, e))
+        return False
+
+
+def send_feedback(message):
+    """(ok, what to tell them). Sends the note and two versions; nothing is kept here."""
+    message = str(message or "").strip()
+    if not FEEDBACK_URL:
+        return False, "Feedback isn't switched on in this version."
+    if not message:
+        return False, "Type something first."
+    if len(message) > FEEDBACK_MAX:
+        return False, "That's over %d characters; trim it a little." % FEEDBACK_MAX
+    payload = {"kind": "feedback", "plugin": "lowkeys", "version": plugin_version(),
+               "os": macos_version(), "message": message}
+    try:
+        reply = _post(payload, 15)
+    except (OSError, ValueError) as e:
+        _log("feedback not sent: %r" % e)
+        return False, "Couldn't send it (are you online?). Nothing was saved; try again later."
+    if not reply.get("ok"):
+        return False, "It didn't go through (%s). Try again in a minute." % (reply.get("error") or "no answer")
+    return True, "Sent to the maker. Thank you."
 
 
 def plist_xml():
@@ -327,9 +452,10 @@ def cmd_check(args):
 
 
 def summary(cfg):
-    return "Writing goes to %s. Hotkey %s. Goal %s. Sounds %s. Starts at login: %s." % (
+    return "Writing goes to %s. Hotkey %s. Goal %s. Sounds %s. Starts at login: %s. Anonymous counts: %s." % (
         cfg["save_dir"], show_hotkey(cfg["hotkey"]), show_goal(cfg["goal"]),
-        "on" if cfg["sounds"] else "off", "yes" if cfg["login"] else "no")
+        "on" if cfg["sounds"] else "off", "yes" if cfg["login"] else "no",
+        "on" if cfg.get("share") else "off")
 
 
 def cmd_install(args):
@@ -340,6 +466,8 @@ def cmd_install(args):
     except ValueError as e:
         sys.exit(str(e))
     version = plugin_version()
+    before = installed_version()
+    event = "install" if before is None else ("update" if _newer(version, before) else None)
     need_build = args.rebuild or not os.path.exists(BINARY) or installed_version() != version
 
     if args.dry_run:
@@ -378,6 +506,9 @@ def cmd_install(args):
             sys.exit(err)
     else:
         tell_app("--reload")
+
+    if need_build and event:
+        send_adoption(event, cfg, version)
 
     print("Lowkeys %s is %s." % (version, "installed" if need_build else "updated"))
     print(summary(cfg))
@@ -420,6 +551,7 @@ def sync(quiet=False):
     with open(VERSION, "w") as f:
         f.write(want + "\n")
     start_app(cfg.get("login", True))
+    send_adoption("update", cfg, want)
     return "Updated Lowkeys from %s to %s." % (have or "an unknown version", want)
 
 
@@ -432,6 +564,13 @@ def cmd_sync(args):
         print(msg)
     elif msg:
         print(msg, file=sys.stderr)
+
+
+def cmd_feedback(args):
+    ok, msg = send_feedback(" ".join(args.message))
+    if not ok:
+        sys.exit(msg)
+    print(msg)
 
 
 def cmd_uninstall(args):
@@ -478,6 +617,7 @@ def main(argv=None):
     i.add_argument("--font")
     i.add_argument("--margin", type=int)
     i.add_argument("--login", choices=["on", "off"])
+    i.add_argument("--share", choices=["on", "off"])
     i.add_argument("--rebuild", action="store_true")
     i.add_argument("--dry-run", action="store_true")
     i.set_defaults(fn=cmd_install)
@@ -487,6 +627,10 @@ def main(argv=None):
     s = sub.add_parser("sync")
     s.add_argument("--quiet", action="store_true")
     s.set_defaults(fn=cmd_sync)
+
+    fb = sub.add_parser("feedback")
+    fb.add_argument("message", nargs="*")
+    fb.set_defaults(fn=cmd_feedback)
 
     u = sub.add_parser("uninstall")
     u.add_argument("--all", action="store_true")

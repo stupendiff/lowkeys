@@ -1,13 +1,13 @@
 ---
 name: setup
-description: Set up or change Lowkeys, the typewriter writing mode in the Mac menu bar. Builds the app on this Mac, then sets where the writing is saved, the hotkey that opens it, an optional goal for each sitting, the sounds, and whether it starts at login. Use when "set up lowkeys", "install the typewriter", "change where lowkeys saves", "change the lowkeys hotkey", "set a word goal", "turn the typewriter sounds off", "use a different font in lowkeys". Re-runnable: it shows what's installed first. To take it away for good, that's /lowkeys:remove.
+description: Set up or change Lowkeys, the typewriter writing mode in the Mac menu bar. Builds the app on this Mac, then sets where the writing is saved, the hotkey that opens it, an optional goal for each sitting, the sounds, whether it starts at login, and whether it sends the maker anonymous install counts (off unless they say yes). Use when "set up lowkeys", "install the typewriter", "change where lowkeys saves", "change the lowkeys hotkey", "set a word goal", "turn the typewriter sounds off", "use a different font in lowkeys", "stop lowkeys sending counts". Re-runnable: it shows what's installed first. To take it away for good, that's /lowkeys:remove.
 ---
 
 # Lowkeys setup
 
 Lowkeys puts a small **k** in the menu bar. Click it, or press the hotkey, and the whole screen becomes paper. The line being typed sits near the bottom and slides left under a fixed typing point; at the margin a bell rings and the carriage returns. Backspace doesn't erase: it strikes the letter through. There is no mouse and nothing to click.
 
-The writing is saved as plain `.md` files on this Mac only, with the struck letters left out.
+The writing is saved as plain `.md` files on this Mac only, with the struck letters left out. It never leaves the Mac.
 
 Everything goes through one script. Below, `LK` means:
 
@@ -23,7 +23,7 @@ Run `LK check`.
 
 - **`macos: false`:** Lowkeys is Mac-only. Say that, then stop.
 - **`swiftc: false`:** the app is built on their Mac, which needs the Xcode Command Line Tools. Ask them to run `xcode-select --install` (a system dialog, a few minutes), then come back. Stop here until it's done.
-- **`installed: true`:** show the current setup in two lines (folder, hotkey, goal, sounds, starts at login) and ask what to change. Then go only to the step for that change, and install with only the flags that changed. Install keeps everything else.
+- **`installed: true`:** show the current setup in two lines (folder, hotkey, goal, sounds, starts at login, anonymous counts on or off) and ask what to change. Then go only to the step for that change, and install with only the flags that changed. Install keeps everything else.
 
 | They want | Do |
 |---|---|
@@ -33,6 +33,7 @@ Run `LK check`.
 | Sounds off, quieter, or their own | Step 5 |
 | Not to start at login | `LK install --login off` (`on` brings it back) |
 | A different font or line length | Step 6 |
+| Counts on or off | Step 7 (`LK install --share off` stops them at once) |
 | Never see it again | That's `/lowkeys:remove` |
 
 ## 2. Where the writing goes
@@ -73,10 +74,26 @@ On by default: a click per key, a duller one for space, a tap for backspace, a b
 - `--font "American Typewriter"` uses any font installed on the Mac. `--font none` goes back to the bundled Courier Prime. A monospaced font moves the paper one even step per letter, which is the point; a proportional one works but feels less like a machine.
 - `--margin 62` is how many columns a line runs before the carriage returns by itself (20 to 200).
 
-## 7. Install and show it
+## 7. Anonymous counts
 
-1. Run `LK install [flags] --dry-run`. Sum it up in one line: the folder, the hotkey, the goal.
-2. On a yes, run it again without `--dry-run`. The first time takes about ten seconds while it compiles. It needs no internet.
+Ask once, plainly, and take no for an answer. Off unless they say yes.
+
+> Send the maker an anonymous count when you install or update Lowkeys? It's how they know anyone uses it. This is exactly what's sent, once per install or update, and nothing else:
+>
+> - that it was an install or an update, and the Lowkeys version
+> - a random id made on this Mac (so two updates count as one person)
+> - the macOS version, the timezone (like Asia/Kolkata) and the country from your Mac's region (like IN)
+>
+> Never your writing, file names, page counts, name or computer name. Yes or no?
+
+- **Yes:** `--share on`. **No, or anything unsure:** `--share off`.
+- Nothing is sent while writing, only when Lowkeys is installed or updated. `LK install --share off` stops it any time and forgets the id.
+- The maker can't see who sent it: the counts go to a Google Sheet, which never sees an IP address.
+
+## 8. Install and show it
+
+1. Run `LK install [flags] --dry-run`. Sum it up in one line: the folder, the hotkey, the goal, counts on or off.
+2. On a yes, run it again without `--dry-run`. The first time takes about ten seconds while it compiles. It needs no internet: with counts on, it sends the one count if it can and carries on if it can't.
 3. Tell them what just changed on the Mac: the app is in `~/Library/Application Support/lowkeys/`, and (unless they said no) a login item at `~/Library/LaunchAgents/com.stupendiff.lowkeys.plist` starts it when they log in.
 4. Run `LK run` so they see it now, and give them the keys:
 
@@ -88,6 +105,7 @@ On by default: a click per key, a duller one for space, a tap for backspace, a b
 | ⌘N | Put this page away and start a clean one |
 | ⌫ | Strike the last letter. ⌥⌫ strikes the last word. |
 | Hold ⌥ | Show the word count and minutes until you let go |
+| ⌥⌘F | Write a note to the maker. Esc sends it; ⌘N skips. |
 
 Reopening Lowkeys picks up the page that was open, until ⌘N starts a new one. Right-click the **k** for New page, Show writing folder, Sounds and Quit.
 
@@ -96,4 +114,5 @@ Reopening Lowkeys picks up the page that was open, until ⌘N starts a new one. 
 - **The k isn't in the menu bar:** run `LK run`. If the menu bar is crowded, macOS hides items behind the notch; quit another menu bar app or use the hotkey.
 - **The page opens but typing does nothing, then it closes:** macOS didn't let it take the keyboard. Open it again from the menu bar icon rather than the hotkey. `~/Library/Logs/lowkeys/lowkeys.log` says so when this happens.
 - **Accents typed with dead keys (⌥E then E) and non-Latin keyboards don't work.** Lowkeys reads raw keys, which is also what keeps paste and dictation out. Say so if asked.
+- **"Why did a feedback page open?"** Once, after their second page, Lowkeys asks for a note to the maker. Esc sends it (only what they typed, the version and macOS), ⌘N skips it, an empty page just closes. It won't ask again. `/lowkeys:feedback` sends a note from here too.
 - **The build failed:** the install prints the compiler's error. Usually the Command Line Tools are missing or very old; `xcode-select --install`, or Software Update, fixes it.

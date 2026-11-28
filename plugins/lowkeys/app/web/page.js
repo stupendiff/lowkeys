@@ -20,6 +20,16 @@
   var noteEl = document.getElementById('note');
   var statsEl = document.getElementById('stats');
   var probe = document.getElementById('probe');
+  var askEl = document.getElementById('ask');
+  var askQ = document.getElementById('ask-q');
+  var askHint = document.getElementById('ask-hint');
+
+  // The feedback page: the question is printed, not typed, so it is never in the text.
+  function ask(question, hint) {
+    askQ.textContent = question || '';
+    askHint.textContent = hint || '';
+    askEl.classList.toggle('on', !!question);
+  }
 
   if (cfg.theme) document.documentElement.dataset.theme = cfg.theme;
   if (cfg.zoom) document.documentElement.style.setProperty('--zoom', cfg.zoom);
@@ -342,12 +352,16 @@
       noteEl.textContent = msg;
       noteEl.classList.add('on');
       shelfEl.classList.add('quiet');     // the hint sits in the same place
+      document.body.classList.add('quiet');
       clearTimeout(noteTimer);
       noteTimer = setTimeout(function () {
         noteEl.classList.remove('on');
         shelfEl.classList.remove('quiet');
+        document.body.classList.remove('quiet');
       }, 1400);
     },
+    // ask(question, hint) shows the feedback page's printed lines; ask(null) takes them away.
+    ask: ask,
     theme: function (name) { document.documentElement.dataset.theme = name; },
     keys: function (on) { keysEl.classList.toggle('on', !!on); },
     zoom: function (z) {
@@ -358,6 +372,7 @@
       peeking = !!on;
       if (peeking) { showStats(); noteEl.classList.remove('on'); }
       statsEl.classList.toggle('on', peeking);
+      document.body.classList.toggle('peeking', peeking);
     }
   };
 
@@ -384,5 +399,6 @@
     window.addEventListener('keyup', function (e) { if (e.key === 'Alt') window.lk.peek(false); });
   }
 
+  if (boot.ask) ask(boot.ask.question, boot.ask.hint);
   start(boot.text);
 })();

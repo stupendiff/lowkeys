@@ -19,6 +19,14 @@ let askOpen = "com.stupendiff.lowkeys.open"
 let askReload = "com.stupendiff.lowkeys.reload"
 let askQuit = "com.stupendiff.lowkeys.quit"
 
+/// The maker's Apps Script web app (feedback/Code.gs), the same one scripts/lowkeys.py uses.
+/// LOWKEYS_FEEDBACK_URL replaces it; set empty, nothing is ever sent.
+let feedbackURL = ProcessInfo.processInfo.environment["LOWKEYS_FEEDBACK_URL"]
+    ?? "https://script.google.com/macros/s/AKfycbxoyl0kxwVGY7oCwNhBZ68d-OnS2MA-RgYb0iL2nKuqBdvZyJFDAvFiiLfPEAB-R6x8Xw/exec"
+let feedbackMax = 2000
+let feedbackQuestion = "a note to the maker of lowkeys. what should they know?"
+let feedbackHint = "esc sends it to the maker   ·   ⌘N skips"
+
 // MARK: - Where things are
 
 enum Paths {
@@ -36,6 +44,8 @@ enum Paths {
     static var state: URL { home.appendingPathComponent("state.json") }
     /// Present while the page is open, so an update never restarts the app mid-sentence.
     static var lock: URL { home.appendingPathComponent("writing.lock") }
+    /// The feedback page while it is being written. Never in the writing folder, never on the shelf.
+    static var feedbackDraft: URL { home.appendingPathComponent("feedback-draft.md") }
     static var resources: URL { Bundle.main.resourceURL ?? URL(fileURLWithPath: ".") }
 }
 
@@ -296,6 +306,9 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
     var keysShown = false
     var board = NSPasteboard.general
 
+    // The feedback page (⌥⌘F): typed like any page, kept as a draft, sent on Esc.
+    var feedback = false
+
     var selfTest: SelfTest?
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -466,17 +479,26 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
         sounds.on = cfg.sounds
         sounds.volume = cfg.volume
 
-        // Pick the page back up if one is open; otherwise start clean.
         var text = ""
-        pagePath = openPagePath()
-        if let p = pagePath, var t = try? String(contentsOf: p, encoding: .utf8) {
-            if t.hasSuffix("\n") { t.removeLast() }   // the one we add on save
-            text = t
-        } else {
+        feedback = shouldAskForFeedback()
+        if feedback {
+            // Asked once, after the second page: this sitting opens on the feedback page.
+            markFeedbackAsked()
+            text = readDraft()
             pagePath = nil
+            written = nil
+        } else {
+            // Pick the page back up if one is open; otherwise start clean.
+            pagePath = openPagePath()
+            if let p = pagePath, var t = try? String(contentsOf: p, encoding: .utf8) {
+                if t.hasSuffix("\n") { t.removeLast() }   // the one we add on save
+                text = t
+            } else {
+                pagePath = nil
+            }
+            written = pagePath == nil ? nil : text
         }
         lastText = text
-        written = pagePath == nil ? nil : text
         gen += 1
 
         let mouse = NSEvent.mouseLocation
@@ -496,7 +518,8 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
         var forPage = cfg.forPage
         forPage["zoom"] = typeSize
         forPage["theme"] = dark ? "dark" : "light"
-        let payload: [String: Any] = ["config": forPage, "text": text, "gen": gen]
+        var payload: [String: Any] = ["config": forPage, "text": text, "gen": gen]
+        if feedback { payload["ask"] = ["question": feedbackQuestion, "hint": feedbackHint] }
         let json = (try? JSONSerialization.data(withJSONObject: payload)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         wc.userContentController.addUserScript(WKUserScript(
             source: "window.__LK = \(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -561,12 +584,26 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
 
     func keyDown(_ ev: NSEvent) {
         stopPeek()
+        if closing { return }       // saving, or sending feedback, on the way out
         let mods = ev.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if mods.contains(.command) {
             let k = (ev.charactersIgnoringModifiers ?? "").lowercased()
             if k != "/" && k != "?" { showKeys(false) }
+            if mods.contains(.option) && Int(ev.keyCode) == kVK_ANSI_F {
+                if mode == .writing && !feedback { openFeedback() }
+                return
+            }
+            if feedback {
+                switch k {
+                case "q", "w": closePage(nil, send: true); return
+                case "n": leaveFeedback(); return
+                case "s": saveNow(); return
+                case "o", "p": call("lk.note('not on this page')"); return
+                default: break
+                }
+            }
             switch k {
-            case "q", "w": closePage(nil)
+            case "q", "w": closePage(nil, send: true)
             case "o": if mode == .writing { openShelf() } else { closeShelf() }
             case "n": if mode == .writing { newPage() } else { newFromShelf() }
             case "s" where mode == .writing: saveNow()
@@ -585,7 +622,7 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
         showKeys(false)
         if mode != .writing { shelfKey(ev); return }
         switch Int(ev.keyCode) {
-        case kVK_Escape: closePage(nil); return
+        case kVK_Escape: closePage(nil, send: true); return
         case kVK_Return, kVK_ANSI_KeypadEnter:
             call("lk.ret()"); return      // the page asks for the return sound
         case kVK_Delete:
@@ -695,6 +732,7 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
     /// Writes the page. A page with nothing on it never becomes a file.
     @discardableResult
     func save(_ text: String) -> Bool {
+        if feedback { return saveDraft(text) }
         if pagePath == nil {
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
             pagePath = newPagePath()
@@ -734,6 +772,10 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
             guard let self = self else { return }
             self.lastText = text
             let ok = self.save(text)
+            if self.feedback {
+                self.call("lk.note(\(js(ok ? "kept for later" : "could not save")))")
+                return
+            }
             self.call("lk.note(\(js(ok ? "saved" : (self.pagePath == nil ? "nothing to save yet" : "could not save"))))")
         }
     }
@@ -766,6 +808,105 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
             self.lastText = ""
             self.setOpenPage(nil)
         }
+    }
+
+    // MARK: Feedback (⌥⌘F)
+
+    /// Once, when the writing folder first holds two pages.
+    func shouldAskForFeedback() -> Bool {
+        if selfTest != nil || readJSON(Paths.state)["feedback_asked"] as? Bool == true { return false }
+        let files = (try? FileManager.default.contentsOfDirectory(at: cfg.saveDir,
+            includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        return files.filter { $0.pathExtension.lowercased() == "md" }.count >= 2
+    }
+
+    func markFeedbackAsked() {
+        var j = readJSON(Paths.state)
+        j["feedback_asked"] = true
+        writeJSON(j, to: Paths.state)
+    }
+
+    func readDraft() -> String {
+        guard var t = try? String(contentsOf: Paths.feedbackDraft, encoding: .utf8) else { return "" }
+        if t.hasSuffix("\n") { t.removeLast() }
+        return t
+    }
+
+    /// Keeps what is on the feedback page. An empty page leaves no draft behind.
+    @discardableResult
+    func saveDraft(_ text: String) -> Bool {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            try? FileManager.default.removeItem(at: Paths.feedbackDraft)
+            return true
+        }
+        do {
+            try FileManager.default.createDirectory(at: Paths.home, withIntermediateDirectories: true)
+            try (text + "\n").write(to: Paths.feedbackDraft, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            note("feedback draft not saved: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// From the paper: save the page, then put the feedback page in its place.
+    /// The page that was open stays the open page, so the next sitting picks it up.
+    func openFeedback() {
+        pullText { [weak self] text in
+            guard let self = self, self.win != nil, !self.closing, self.mode == .writing, !self.feedback else { return }
+            self.lastText = text
+            self.save(text)
+            self.markFeedbackAsked()
+            self.feedback = true
+            self.gen += 1
+            self.pagePath = nil
+            self.written = nil
+            let draft = self.readDraft()
+            self.lastText = draft
+            self.sounds.play("return")
+            self.call("lk.open(\(js(draft)), \(self.gen))")
+            self.call("lk.ask(\(js(feedbackQuestion)), \(js(feedbackHint)))")
+        }
+    }
+
+    /// ⌘N on the feedback page: keep the draft, carry on with a clean page. The
+    /// page that was open stays the open page until something is written here.
+    func leaveFeedback() {
+        feedback = false
+        pagePath = nil
+        written = nil
+        gen += 1
+        pullText("lk.fresh(\(gen))") { [weak self] text in
+            guard let self = self else { return }
+            self.saveDraft(text)
+            self.lastText = ""
+            self.call("lk.ask(null)")
+        }
+    }
+
+    /// POSTs the note to the maker. Apps Script answers with a redirect, which
+    /// URLSession follows; the answer is JSON with ok true when the row went in.
+    func sendFeedback(_ text: String, _ done: @escaping (Bool) -> Void) {
+        guard !feedbackURL.isEmpty, let url = URL(string: feedbackURL) else { done(false); return }
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let body: [String: Any] = [
+            "kind": "feedback", "plugin": "lowkeys",
+            "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
+            "os": "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
+            "message": String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(feedbackMax)),
+        ]
+        var req = URLRequest(url: url, timeoutInterval: 12)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        URLSession.shared.dataTask(with: req) { data, _, error in
+            var ok = false
+            if let d = data, let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                ok = o["ok"] as? Bool == true
+            }
+            if !ok { note("feedback not sent: \(error?.localizedDescription ?? "no ok in the answer")") }
+            DispatchQueue.main.async { done(ok) }
+        }.resume()
     }
 
     // MARK: The shelf
@@ -937,7 +1078,9 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
         if win != nil && selfTest == nil { closePage(nil) }
     }
 
-    func closePage(_ then: (() -> Void)?) {
+    /// Saves and closes. `send` is true only for Esc, ⌘Q and ⌘W: on the feedback
+    /// page those send the note. Any other way out keeps it as a draft.
+    func closePage(_ then: (() -> Void)?, send: Bool = false) {
         guard win != nil, !closing else { then?(); return }
         closing = true
         stopPeek()
@@ -945,8 +1088,18 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
             guard let self = self else { return }
             self.lastText = text
             self.save(text)
-            self.tearDown()
-            then?()
+            let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            guard self.feedback, send, !empty else { self.tearDown(); then?(); return }
+            self.call("lk.note('sending')")
+            self.sendFeedback(text) { [weak self] ok in
+                guard let self = self else { return }
+                if ok { try? FileManager.default.removeItem(at: Paths.feedbackDraft) }
+                self.call("lk.note(\(js(ok ? "sent to the maker. thank you" : "not sent. kept for next time (⌥⌘F)")))")
+                DispatchQueue.main.asyncAfter(deadline: .now() + (ok ? 1.3 : 2.0)) { [weak self] in
+                    self?.tearDown()
+                    then?()
+                }
+            }
         }
     }
 
@@ -960,6 +1113,7 @@ final class Lowkeys: NSObject, NSApplicationDelegate {
         blanks = []
         win = nil; web = nil
         mode = .writing; forgetShelf(); keysShown = false
+        feedback = false
         try? FileManager.default.removeItem(at: Paths.lock)
         closing = false
         // Hand the keyboard back to whatever was in front before.
