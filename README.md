@@ -6,7 +6,7 @@ A typewriter writing mode for your Mac. It sits in the menu bar as a small **k**
 - **Backspace doesn't erase.** It strikes the letter through and you carry on. The struck letters stay on the page while you write and are left out of what's saved.
 - **Keyboard only.** No pointer, nothing to click, no paste, no dictation. Other displays go dark.
 - **Nothing to lose.** The page is saved as you type, as a plain `.md` file. ⌘P writes a PDF beside it in an ordinary reading font.
-- **Sounds.** A click per key, a duller one for space, the bell, the carriage coming back.
+- **Sounds.** A real typewriter: a 1940 Erika 5, one strike per key, a duller thud for space, the bell, the carriage coming back.
 
 It is a Claude Code plugin: Claude builds the app on your Mac and sets it up.
 
@@ -90,7 +90,7 @@ Nothing leaves your Mac. To remove it by hand: `python3 plugins/lowkeys/scripts/
 
 ## Your own sounds
 
-The bundled sounds are synthesized by `tools/make_sounds.py`, so the repo carries no recordings. Recordings of a real machine sound better. Put files with these names in a folder and point `sounds_dir` at it:
+The keys, space, backspace and carriage are recorded from an Erika 5 typewriter (CC BY 4.0, see `app/sounds/CREDITS.md`), cut by `tools/cut_sounds.py`; the bell and goal chime are synthesized by `tools/make_sounds.py`. To use your own, put files with these names in a folder and point `sounds_dir` at it:
 
 `key1`, `key2`, … (one is picked at random for each letter), `space`, `strike`, `return`, `bell`, `goal`, as `.wav`, `.aiff`, `.m4a` or `.mp3`. Anything you leave out falls back to the bundled sound.
 
@@ -108,7 +108,8 @@ plugins/lowkeys/
   app/web/model.js        the text model: lines, margin, strikes, clean text
   app/web/page.*          the paper; draws what the model says
   scripts/lowkeys.py      check | install | run | sync | uninstall
-  tools/make_sounds.py    writes app/sounds/*.wav
+  tools/cut_sounds.py     cuts the recorded sounds into app/sounds/
+  tools/make_sounds.py    synthesizes the bell and goal chime
 ```
 
 ```bash

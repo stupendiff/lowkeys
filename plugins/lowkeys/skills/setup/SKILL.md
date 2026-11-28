@@ -66,7 +66,7 @@ Nothing is shown while writing. When the goal is reached, two bells ring, once. 
 On by default: a click per key, a duller one for space, a tap for backspace, a bell six columns before the margin, and the carriage coming back.
 
 - `--sounds off` makes it silent. `--volume 0.5` makes it quieter (0 to 1; the default is 0.8).
-- The bundled sounds are synthesized, not recorded. Recordings of a real machine sound better. If they have some, `--sounds-dir /path/to/folder` uses them: files named `key1`, `key2`, … (picked at random), `space`, `strike`, `return`, `bell`, `goal`, as `.wav`, `.aiff`, `.m4a` or `.mp3`. Anything missing falls back to the bundled one. `--sounds-dir none` goes back.
+- The bundled keys, space, backspace and carriage are recordings of a 1940 Erika 5 typewriter; the bell and goal chime are synthesized. To use their own recordings instead, `--sounds-dir /path/to/folder` uses them: files named `key1`, `key2`, … (picked at random), `space`, `strike`, `return`, `bell`, `goal`, as `.wav`, `.aiff`, `.m4a` or `.mp3`. Anything missing falls back to the bundled one. `--sounds-dir none` goes back.
 
 ## 6. Font and line length
 

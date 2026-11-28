@@ -258,8 +258,15 @@ class Shipped(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(ROOT, "app", rel)), rel)
 
     def test_every_sound_the_app_asks_for(self):
-        for name in ("key1", "key2", "key3", "key4", "space", "strike", "return", "bell", "goal"):
+        for name in ("key1", "key2", "key3", "key4", "key5", "key6", "key7",
+                     "space", "strike", "return", "bell", "goal"):
             self.assertTrue(os.path.exists(os.path.join(ROOT, "app", "sounds", name + ".wav")), name)
+
+    def test_recorded_sounds_are_credited(self):
+        with open(os.path.join(ROOT, "app", "sounds", "CREDITS.md")) as f:
+            credits = f.read()
+        self.assertIn("WWS_Typewriter", credits)
+        self.assertIn("CC BY 4.0", credits)
 
     def test_sounds_come_out_the_same_every_time(self):
         spec = importlib.util.spec_from_file_location("make_sounds", os.path.join(ROOT, "tools", "make_sounds.py"))
@@ -267,7 +274,7 @@ class Shipped(unittest.TestCase):
         spec.loader.exec_module(ms)
         out = os.path.join(SANDBOX, "sounds")
         ms.main(out)
-        for name in ("key1", "bell"):
+        for name in ("bell", "goal"):
             with open(os.path.join(out, name + ".wav"), "rb") as a, \
                  open(os.path.join(ROOT, "app", "sounds", name + ".wav"), "rb") as b:
                 self.assertEqual(a.read(), b.read(), name)

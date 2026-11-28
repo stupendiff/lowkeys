@@ -3,9 +3,12 @@
 
     python3 tools/make_sounds.py            # writes app/sounds/*.wav
 
-Every sound is synthesized (noise bursts, damped sines, a ratchet), so the
-repo carries no recordings and no licence questions. The output is seeded:
-running it again writes the same files, byte for byte.
+Every sound is synthesized (noise bursts, damped sines, a ratchet). The
+output is seeded: running it again writes the same files, byte for byte.
+Only the bell and the goal chime ship from here; the keys, space, backspace
+and carriage are cut from a real typewriter by tools/cut_sounds.py.
+
+    python3 tools/make_sounds.py --all DIR  # the whole synthesized set
 
 To use recorded samples instead, put files with these names in a folder and
 set "sounds_dir" in config.json. Numbered files (key1, key2, ...) are picked
@@ -180,20 +183,22 @@ def write(name, samples, out_dir):
     return path
 
 
-def main(out_dir=OUT):
+# The keys, space, backspace and carriage now come from a recording
+# (tools/cut_sounds.py). Only these two are written by default; pass --all
+# to write the whole synthesized set (to a folder of your own, say).
+SHIPPED = ("bell", "goal")
+
+
+def main(out_dir=OUT, only=SHIPPED):
     os.makedirs(out_dir, exist_ok=True)
     rng = random.Random(1874)   # the year the Sholes and Glidden went on sale
-    made = []
-    for i in range(1, 5):
-        made.append(write("key%d" % i, key(rng), out_dir))
-    made.append(write("space", space(rng), out_dir))
-    made.append(write("strike", strike(rng), out_dir))
-    made.append(write("return", carriage(rng), out_dir))
-    made.append(write("bell", bell(rng), out_dir))
-    made.append(write("goal", goal(rng), out_dir))
-    return made
+    sounds = [("key%d" % i, key(rng)) for i in range(1, 5)]
+    sounds += [("space", space(rng)), ("strike", strike(rng)), ("return", carriage(rng)),
+               ("bell", bell(rng)), ("goal", goal(rng))]
+    return [write(n, xs, out_dir) for n, xs in sounds if only is None or n in only]
 
 
 if __name__ == "__main__":
-    for p in main(sys.argv[1] if len(sys.argv) > 1 else OUT):
+    args = [a for a in sys.argv[1:] if a != "--all"]
+    for p in main(args[0] if args else OUT, None if "--all" in sys.argv else SHIPPED):
         print(os.path.relpath(p))
