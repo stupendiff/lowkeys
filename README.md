@@ -19,6 +19,17 @@ It is a Claude Code plugin: Claude builds the app on your Mac and sets it up. Yo
 
 Then run `/lowkeys:setup`. It asks where to save your writing, which hotkey you want, whether you want a goal for each sitting, and whether to send the maker an anonymous count when you install or update. Then it builds the app (about ten seconds, no internet needed).
 
+### Updating
+
+Claude Code doesn't fetch new versions of a plugin by itself. To get the latest:
+
+```
+/plugin marketplace update lowkeys
+/plugin update lowkeys@lowkeys
+```
+
+The app on your Mac is rebuilt at the start of your next Claude Code session (or run `/lowkeys:setup` to do it now). Your writing, settings and pages are kept.
+
 | Command | What it does | Or just say |
 |---|---|---|
 | `/lowkeys:setup` | Install, or change the folder, hotkey, goal, sounds, font | "set up lowkeys", "change the lowkeys hotkey" |
